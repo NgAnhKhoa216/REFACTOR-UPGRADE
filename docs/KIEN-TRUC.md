@@ -17,8 +17,11 @@ Giao diện không tự tính KPI. Ngoại lệ duy nhất: đường "lũy kế
 - Bill dùng để tính `base = trừ BH ? max(0, bill − bill BH không TT) : bill`.
 - Trạng thái: `ok` nếu tỷ lệ ≥ target; `warn` nếu thiếu ≤ 10 điểm; `bad` nếu thiếu hơn; `none` nếu chưa có bill.
 - Số TT còn cần: `max(0, ceil((target − 0.5) × base / 100 − 1e-9))` trừ TT đã có.
-- Phạt tháng mỗi nhân viên = `max(0, target − tỷ lệ lũy kế tháng) × mức phạt`; phạt chi nhánh = tổng.
-- TT quầy bù cộng vào TT chi nhánh, không tính cho nhân viên nào.
+- Phạt tháng mỗi nhân viên, theo cách phạt cấu hình cho tháng (`branch_settings.penalty_mode`):
+  - `pct` (bản gốc, mặc định): `max(0, target − tỷ lệ lũy kế tháng) × mức phạt`
+  - `tt`: `số TT còn thiếu (need) × mức phạt`
+  - Phạt chi nhánh = tổng phạt nhân viên.
+- TT quầy bù và đánh giá tại quầy lễ tân cộng vào tổng chi nhánh, không tính cho nhân viên nào.
 - Đánh giá = CRM + Zalo + QR + "chưa phân loại" (trường `dg` cũ, không bao giờ chia vào 3 nguồn).
 - Target nhân viên và cài đặt chi nhánh lưu theo tháng, tháng chưa cấu hình kế thừa tháng gần nhất trước đó. Đổi target không áp ngược.
 

@@ -27,6 +27,8 @@ export function RateTable() {
   const tt = metric === 'tt';
   const pick = (r: { tt: number; review: number; reviews: { crm: number; zalo: number; qr: number } }) =>
     metric === 'tt' ? r.tt : metric === 'dg' ? r.review : r.reviews[metric];
+  // Đánh giá tại quầy lễ tân (không thuộc nhân viên), chỉ hiện ở các chế độ đánh giá.
+  const qv = (r: { crm: number; zalo: number; qr: number }) => (metric === 'dg' ? r.crm + r.zalo + r.qr : metric === 'tt' ? 0 : r[metric]);
   // Tỷ lệ từng nguồn so với Target ĐG chung (chưa có Target riêng từng nguồn).
   const pctOf = (r: { pct: number | null; reviewPct: number | null; sourcePct: SourcePct }) =>
     metric === 'tt' ? r.pct : metric === 'dg' ? r.reviewPct : r.sourcePct[metric];
@@ -52,7 +54,7 @@ export function RateTable() {
                   <th rowSpan={2} className="sticky left-0 z-30 border-r border-b bg-surface-2 px-2 py-2">STT</th>
                   <th rowSpan={2} className="sticky left-10 z-30 min-w-28 border-r border-b bg-surface-2 px-2 text-left">Ngày</th>
                   {m.emps.map((e) => <th key={e.id} colSpan={3} className="border-r border-b px-2 py-1.5 whitespace-nowrap">{e.name}</th>)}
-                  {tt && <th colSpan={3} className="border-r border-b px-2">Quầy bù</th>}
+                  {tt ? <th colSpan={3} className="border-r border-b px-2">Quầy bù</th> : <th className="border-r border-b px-2">Quầy</th>}
                   <th colSpan={3} className="border-b px-2">Tổng cộng</th>
                 </tr>
                 <tr className="bg-surface-2 text-xs text-muted">
@@ -61,7 +63,7 @@ export function RateTable() {
                       <th className="border-b px-2 py-1 font-medium">Bill</th><th className="border-b px-2 font-medium">{tt ? 'TT' : 'ĐG'}</th><th className="border-r border-b px-2 font-medium">%</th>
                     </React.Fragment>
                   ))}
-                  {tt && <><th className="border-b px-2 font-medium">TT</th><th className="border-b px-2 font-medium">Tỷ lệ</th><th className="border-r border-b px-2 font-medium">Thiếu</th></>}
+                  {tt ? <><th className="border-b px-2 font-medium">TT</th><th className="border-b px-2 font-medium">Tỷ lệ</th><th className="border-r border-b px-2 font-medium">Thiếu</th></> : <th className="border-r border-b px-2 font-medium">ĐG</th>}
                   <th className="border-b px-2 font-medium">Bill</th><th className="border-b px-2 font-medium">{tt ? 'TT' : 'ĐG'}</th><th className="border-b px-2 font-medium">%</th>
                 </tr>
               </thead>
@@ -86,6 +88,7 @@ export function RateTable() {
                           </React.Fragment>
                         );
                       })}
+                      {!tt && <td className="num border-r border-b border-border-soft px-2 text-right">{qv(D.qbReviews) || '–'}</td>}
                       {tt && (D.totBill ? <><Num v={D.qb} /><td className="num border-b border-border-soft px-2 text-right">{P(D.qbPct)}</td><td className={cn('num border-r border-b border-border-soft px-2 text-right', D.short ? 'text-warn' : 'text-ok')}>{P(D.short)}</td></> : <><Dash /><Dash /><Dash last /></>)}
                       {D.totBill ? <><Num v={D.totBill} /><Num v={tv} /><td className={cn('num border-b border-border-soft px-2 text-right font-semibold', statusText[st(tp, tt ? m.bt : m.dt)])}>{P(tp)}</td></> : <><Dash /><Dash /><Dash /></>}
                     </tr>
@@ -101,6 +104,7 @@ export function RateTable() {
                     const p = pctOf(r);
                     return <React.Fragment key={e.id}><Num v={r.bill} /><Num v={v} /><td className={cn('num border-r px-2 text-right', statusText[st(p, tt ? e.target : m.dt)])}>{P(p)}</td></React.Fragment>;
                   })}
+                  {!tt && <td className="num border-r px-2 text-right">{qv(m.total.qbReviews)}</td>}
                   {tt && <><Num v={m.total.qb} /><td className="num px-2 text-right">{P(m.total.qbPct)}</td><td className="num border-r px-2 text-right">{P(m.total.short)}</td></>}
                   <Num v={m.total.totBill} />
                   <Num v={metric === 'tt' ? m.total.totTt : metric === 'dg' ? m.total.totReview : m.total.reviews[metric]} />
@@ -114,7 +118,7 @@ export function RateTable() {
                       <td className="num px-2 text-right">{tt ? e.target : m.dt}%</td>
                     </React.Fragment>
                   ))}
-                  {tt && <td colSpan={3} />}
+                  {tt ? <td colSpan={3} /> : <td />}
                   <td colSpan={2} className="num whitespace-nowrap px-2 text-right">{tt ? fmtVnd(m.total.penalty) : '–'}</td>
                   <td className="num px-2 text-right">{tt ? m.bt : m.dt}%</td>
                 </tr>
@@ -124,7 +128,7 @@ export function RateTable() {
           <p className="text-xs text-muted">
             {m.ex && 'Số bill dùng để tính % đã trừ bill BH không lấy TT. '}
             {tt
-              ? `Phạt tạm tính = ${fmtVnd(m.rate)} × số điểm % thấp hơn Target, tính trên lũy kế tháng. Tỷ lệ thiếu = Target chi nhánh trừ tỷ lệ TT của ngày.`
+              ? `Phạt tạm tính = ${fmtVnd(m.rate)} × ${m.penaltyMode === 'tt' ? 'số TT còn thiếu để đạt Target' : 'số điểm % thấp hơn Target'}, tính trên lũy kế tháng. Tỷ lệ thiếu = Target chi nhánh trừ tỷ lệ TT của ngày.`
               : `Target đánh giá chung ${m.dt}% trên số bill. Đánh giá chưa tính phạt.${metric !== 'dg' ? ' Tỷ lệ từng nguồn đang so với Target đánh giá chung.' : ''}`}
             {m.total.reviews.legacy > 0 && ` Tháng này có ${m.total.reviews.legacy} đánh giá cũ chưa phân loại (chỉ tính trong "Đánh giá (tổng)").`}
           </p>

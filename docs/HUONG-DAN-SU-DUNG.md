@@ -26,7 +26,7 @@ Mục **Nhập số liệu**:
    - Enter hoặc ↓ xuống dòng, Tab sang ô bên cạnh.
    - Số liệu tự lưu sau khi gõ. Biểu tượng cuối dòng cho biết đã lưu hay đang lưu.
    - Không nhận số âm. Bill BH không TT không được lớn hơn số bill; có bill BH thì nên ghi lý do.
-4. Nhập **TT quầy bù** (TT do quầy xin, cộng vào chi nhánh) ở thẻ riêng.
+4. Ở thẻ **Quầy lễ tân (quầy bù)**, nhập TT và đánh giá (App CRM, Zalo, QR) xin được tại quầy. Các số này cộng vào tổng chi nhánh, không tính cho nhân viên nào.
 5. Các thẻ tổng hợp phía trên cập nhật ngay: tỷ lệ TT/Bill, tỷ lệ đánh giá, số nhân viên chưa nhập, chưa đạt.
 6. Cuối ngày bấm **Kết ca**. Phần mềm liệt kê nhân viên chưa nhập, số liệu bất thường để kiểm tra lại. Sau khi kết, số liệu bị khóa; chỉ quản lý mở lại được (mục **Quản lý ca**, ghi lý do).
 
@@ -58,7 +58,10 @@ Mục **Quản lý nhân viên** (cần PIN):
 
 ## 7. Cài đặt
 
-- **Target và mức phạt theo tháng**: target TT chi nhánh, target đánh giá, mức phạt mỗi điểm % thiếu, có trừ bill BH khỏi số bill khi tính % hay không. Áp dụng từ tháng chọn trở đi.
+- **Target và mức phạt theo tháng**: target TT chi nhánh, target đánh giá, cách tính phạt, mức phạt, có trừ bill BH khỏi số bill khi tính % hay không. Áp dụng từ tháng chọn trở đi.
+  - *Theo điểm % thiếu* (cách của bản HTML cũ): phạt = số điểm % thấp hơn target × mức phạt.
+  - *Theo số TT thiếu*: phạt = số TT còn thiếu để đạt target × mức phạt. Ví dụ target 90%, 20 bill cần 18 TT, xin được 10 TT, thiếu 8 TT.
+  - Đổi cách phạt cho tháng nào thì chỉ tháng đó và các tháng sau đổi; tháng trước giữ nguyên.
 - Tên chi nhánh, giao diện sáng/tối.
 - Tài khoản quản lý: thêm, khóa/mở, đổi PIN.
 

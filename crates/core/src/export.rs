@@ -102,6 +102,14 @@ pub fn build(s: &Store, kind: ReportKind, from: &str, to: &str, employee_id: Opt
                                 Cell::Int(e.reviews.legacy), Cell::Int(e.review), Cell::Pct(e.review_pct),
                             ]
                         })
+                        // Đánh giá tại quầy lễ tân không thuộc nhân viên nào: 1 dòng riêng khi xem toàn chi nhánh.
+                        .chain((employee_id.is_none() && r.qb_reviews.total() > 0).then(|| {
+                            let q = r.qb_reviews;
+                            vec![
+                                t("Quầy lễ tân"), Cell::Int(q.crm), Cell::Int(q.zalo), Cell::Int(q.qr), Cell::Int(0),
+                                Cell::Int(q.total()), Cell::Pct(None),
+                            ]
+                        }))
                         .collect(),
                 }
             }

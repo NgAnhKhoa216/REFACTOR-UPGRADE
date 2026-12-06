@@ -112,7 +112,7 @@ export function Dashboard() {
           className={statusText[(emp ? emp.pct : data.totPct) == null ? 'none' : (emp ? emp.pct! : data.totPct!) >= target ? 'ok' : 'bad']} />
         <Stat label={emp ? 'Target cá nhân' : 'Target chi nhánh'} value={`${target}%`} />
         <Stat label="Tổng đánh giá" value={emp ? emp.review : data.totReview} sub={`Tỷ lệ ${P(emp ? emp.reviewPct : data.reviewPct)} · Target ${data.reviewTarget}%`} />
-        <Stat label="Tiền phạt tạm tính" value={fmtVnd(emp ? emp.penalty : data.penalty)} className={(emp ? emp.penalty : data.penalty) ? 'text-bad' : 'text-ok'} sub={`${fmtVnd(data.penaltyRate)} / điểm % thiếu`} />
+        <Stat label="Tiền phạt tạm tính" value={fmtVnd(emp ? emp.penalty : data.penalty)} className={(emp ? emp.penalty : data.penalty) ? 'text-bad' : 'text-ok'} sub={`${fmtVnd(data.penaltyRate)} / ${data.penaltyMode === 'tt' ? 'TT thiếu' : 'điểm % thiếu'}`} />
         <Stat label="Đánh giá App CRM" value={reviews.crm} />
         <Stat label="Đánh giá Zalo" value={reviews.zalo} />
         <Stat label="Đánh giá QR" value={reviews.qr} />
