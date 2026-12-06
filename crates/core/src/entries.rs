@@ -40,6 +40,9 @@ pub struct StoredEntry {
 pub struct CounterEntry {
     pub work_date: String,
     pub tt: Option<i64>,
+    pub review_crm: Option<i64>,
+    pub review_zalo: Option<i64>,
+    pub review_qr: Option<i64>,
     pub note: String,
     pub updated_at: String,
     pub updated_by: Option<String>,
@@ -185,60 +188,69 @@ pub fn save(s: &mut Store, date: &str, employee_id: i64, v: &EntryValues, by: &s
     get(s, date, employee_id)
 }
 
+const COUNTER_COLS: &str = "work_date, tt, review_crm, review_zalo, review_qr, note, updated_at, updated_by";
+
+fn counter_row(r: &rusqlite::Row) -> rusqlite::Result<CounterEntry> {
+    Ok(CounterEntry {
+        work_date: r.get(0)?,
+        tt: r.get(1)?,
+        review_crm: r.get(2)?,
+        review_zalo: r.get(3)?,
+        review_qr: r.get(4)?,
+        note: r.get(5)?,
+        updated_at: r.get(6)?,
+        updated_by: r.get(7)?,
+    })
+}
+
 pub fn get_counter(s: &Store, date: &str) -> Result<Option<CounterEntry>> {
     Ok(s.conn
-        .query_row(
-            "SELECT work_date, tt, note, updated_at, updated_by FROM counter_entries WHERE work_date = ?1",
-            [date],
-            |r| {
-                Ok(CounterEntry {
-                    work_date: r.get(0)?,
-                    tt: r.get(1)?,
-                    note: r.get(2)?,
-                    updated_at: r.get(3)?,
-                    updated_by: r.get(4)?,
-                })
-            },
-        )
+        .query_row(&format!("SELECT {COUNTER_COLS} FROM counter_entries WHERE work_date = ?1"), [date], counter_row)
         .optional()?)
 }
 
 pub fn list_counter_range(s: &Store, from: &str, to: &str) -> Result<Vec<CounterEntry>> {
-    let mut st = s.conn.prepare(
-        "SELECT work_date, tt, note, updated_at, updated_by FROM counter_entries
-         WHERE work_date BETWEEN ?1 AND ?2 ORDER BY work_date",
-    )?;
-    let rows = st
-        .query_map(params![from, to], |r| {
-            Ok(CounterEntry {
-                work_date: r.get(0)?,
-                tt: r.get(1)?,
-                note: r.get(2)?,
-                updated_at: r.get(3)?,
-                updated_by: r.get(4)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut st = s
+        .conn
+        .prepare(&format!("SELECT {COUNTER_COLS} FROM counter_entries WHERE work_date BETWEEN ?1 AND ?2 ORDER BY work_date"))?;
+    let rows = st.query_map(params![from, to], counter_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
 
-/// Lưu TT quầy bù. TT trống và không có ghi chú thì xóa dòng (như bản gốc).
-pub fn save_counter(s: &mut Store, date: &str, tt: Option<i64>, note: &str, by: &str) -> Result<Option<CounterEntry>> {
+/// Số liệu nhập ở thẻ quầy bù.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CounterValues {
+    pub tt: Option<i64>,
+    pub review_crm: Option<i64>,
+    pub review_zalo: Option<i64>,
+    pub review_qr: Option<i64>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Lưu quầy bù (TT + đánh giá tại quầy). Mọi ô trống và không có ghi chú thì xóa dòng (như bản gốc).
+pub fn save_counter(s: &mut Store, date: &str, v: &CounterValues, by: &str) -> Result<Option<CounterEntry>> {
     check_date(date)?;
     shifts::require_open(s, date)?;
-    check_num(tt, "TT quầy bù")?;
-    let note = note.trim();
+    check_num(v.tt, "TT quầy bù")?;
+    check_num(v.review_crm, "ĐG App CRM tại quầy")?;
+    check_num(v.review_zalo, "ĐG Zalo tại quầy")?;
+    check_num(v.review_qr, "ĐG QR tại quầy")?;
+    let (tt, note) = (v.tt, v.note.trim());
     if note.chars().count() > 200 {
         return invalid("Ghi chú quầy bù tối đa 200 ký tự.");
     }
-    if tt.is_none() && note.is_empty() {
+    if tt.is_none() && v.review_crm.is_none() && v.review_zalo.is_none() && v.review_qr.is_none() && note.is_empty() {
         s.conn.execute("DELETE FROM counter_entries WHERE work_date = ?1", [date])?;
     } else {
         s.conn.execute(
-            "INSERT INTO counter_entries(work_date, tt, note, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(work_date) DO UPDATE SET tt = excluded.tt, note = excluded.note,
+            "INSERT INTO counter_entries(work_date, tt, review_crm, review_zalo, review_qr, note, updated_at, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(work_date) DO UPDATE SET tt = excluded.tt, review_crm = excluded.review_crm,
+               review_zalo = excluded.review_zalo, review_qr = excluded.review_qr, note = excluded.note,
                updated_at = excluded.updated_at, updated_by = excluded.updated_by",
-            params![date, tt, note, now(), by],
+            params![date, tt, v.review_crm, v.review_zalo, v.review_qr, note, now(), by],
         )?;
     }
     get_counter(s, date)

@@ -1,7 +1,7 @@
 //! Đọc dữ liệu từ database và tính chỉ số bằng `calc`. Mọi màn hình, báo cáo
 //! và file xuất đều đi qua đây để dùng chung một công thức.
 
-use crate::calc::{self, Day, EmpConfig, EntryInput, MonthConfig, MonthModel, Reviews, SourcePct, Status};
+use crate::calc::{self, CounterInput, Day, EmpConfig, EntryInput, MonthConfig, MonthModel, PenaltyMode, Reviews, SourcePct, Status};
 use crate::entries::{self, CounterEntry, EntryValues, StoredEntry};
 use crate::settings::{self, BranchSettings};
 use crate::shifts::{self, Shift};
@@ -20,6 +20,7 @@ pub fn month_config(s: &Store, month: &str) -> Result<MonthConfig> {
         branch_target: b.branch_target,
         review_target: b.review_target,
         penalty_rate: b.penalty_rate,
+        penalty_mode: b.penalty_mode,
         exclude_nobill: b.exclude_nobill,
         employees,
     })
@@ -44,9 +45,15 @@ fn to_input(e: &StoredEntry) -> EntryInput {
     }
 }
 
-fn counter_map(rows: &[CounterEntry]) -> HashMap<String, Option<i64>> {
-    // Bản gốc chỉ có dòng quầy bù khi TT có giá trị.
-    rows.iter().filter(|c| c.tt.is_some()).map(|c| (c.work_date.clone(), c.tt)).collect()
+fn counter_map(rows: &[CounterEntry]) -> HashMap<String, CounterInput> {
+    // Bản gốc chỉ có dòng quầy bù khi TT có giá trị; dòng chỉ có đánh giá tại quầy cũng được tính.
+    rows.iter()
+        .filter(|c| c.tt.is_some() || c.review_crm.is_some() || c.review_zalo.is_some() || c.review_qr.is_some())
+        .map(|c| {
+            let v = CounterInput { tt: c.tt, review_crm: c.review_crm, review_zalo: c.review_zalo, review_qr: c.review_qr };
+            (c.work_date.clone(), v)
+        })
+        .collect()
 }
 
 /// Tính tháng, chỉ lấy các ngày trong [from, to].
@@ -225,6 +232,7 @@ pub struct RangeDay {
     pub tot_nb: i64,
     pub emp_tt: i64,
     pub qb: i64,
+    pub qb_reviews: Reviews,
     pub tot_tt: i64,
     pub reviews: Reviews,
     pub tot_review: i64,
@@ -248,6 +256,8 @@ pub struct RangeSummary {
     pub tot_nb: i64,
     pub emp_tt: i64,
     pub qb: i64,
+    /// Đánh giá tại quầy (đã gồm trong `reviews`)
+    pub qb_reviews: Reviews,
     pub tot_tt: i64,
     pub reviews: Reviews,
     pub tot_review: i64,
@@ -258,6 +268,7 @@ pub struct RangeSummary {
     pub branch_target: i64,
     pub review_target: i64,
     pub penalty_rate: i64,
+    pub penalty_mode: PenaltyMode,
     /// Tổng phạt tạm tính = tổng phạt từng tháng (mỗi tháng chỉ tính các ngày nằm trong khoảng)
     pub penalty: i64,
     pub achieved: usize,
@@ -299,6 +310,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
     let mut days = Vec::new();
     let mut penalty = 0;
     let mut qb = 0;
+    let mut qb_reviews = Reviews::default();
     let mut last = BranchSettings::default();
     for month in &months {
         let model = compute_window(s, month, from, to)?;
@@ -307,6 +319,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
         last = settings::branch_for_month(s, month)?.settings;
         penalty += model.total.penalty;
         qb += model.total.qb;
+        qb_reviews.add(&model.total.qb_reviews);
         for d in &model.dates {
             let day = &model.days[d];
             days.push(RangeDay {
@@ -316,6 +329,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
                 tot_nb: day.tot_nb,
                 emp_tt: day.emp_tt,
                 qb: day.qb,
+                qb_reviews: day.qb_reviews,
                 tot_tt: day.tot_tt,
                 reviews: day.reviews,
                 tot_review: day.tot_review,
@@ -374,9 +388,9 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
     }
     let sum = |f: fn(&RangeEmp) -> i64| out_emps.iter().map(f).sum::<i64>();
     let reviews = Reviews {
-        crm: sum(|e| e.reviews.crm),
-        zalo: sum(|e| e.reviews.zalo),
-        qr: sum(|e| e.reviews.qr),
+        crm: sum(|e| e.reviews.crm) + qb_reviews.crm,
+        zalo: sum(|e| e.reviews.zalo) + qb_reviews.zalo,
+        qr: sum(|e| e.reviews.qr) + qb_reviews.qr,
         legacy: sum(|e| e.reviews.legacy),
     };
     let tot_base = sum(|e| e.base);
@@ -390,6 +404,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
         tot_base,
         emp_tt,
         qb,
+        qb_reviews,
         tot_tt: emp_tt + qb,
         tot_review: reviews.total(),
         reviews,
@@ -399,6 +414,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
         branch_target: last.branch_target,
         review_target: last.review_target,
         penalty_rate: last.penalty_rate,
+        penalty_mode: last.penalty_mode,
         penalty,
         achieved: out_emps.iter().filter(|e| e.status == Status::Ok).count(),
         not_achieved: out_emps.iter().filter(|e| matches!(e.status, Status::Warn | Status::Bad)).count(),

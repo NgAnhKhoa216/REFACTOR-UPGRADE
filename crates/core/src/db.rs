@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 /// Migration theo thứ tự; phần tử thứ i đưa `user_version` từ i lên i+1.
 /// Chỉ được THÊM file mới, không sửa file đã phát hành.
-pub const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+pub const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_counter_reviews_penalty_mode.sql"),
+];
 
 pub fn latest_version() -> i64 {
     MIGRATIONS.len() as i64

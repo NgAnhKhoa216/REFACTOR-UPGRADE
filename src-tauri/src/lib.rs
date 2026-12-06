@@ -234,8 +234,8 @@ fn entry_save(
 }
 
 #[tauri::command]
-fn counter_save(date: String, tt: Option<i64>, note: String, by: String, st: State<AppState>) -> R<Option<entries::CounterEntry>> {
-    entries::save_counter(&mut *st.store()?, &date, tt, &note, &by).map_err(err)
+fn counter_save(date: String, values: entries::CounterValues, by: String, st: State<AppState>) -> R<Option<entries::CounterEntry>> {
+    entries::save_counter(&mut *st.store()?, &date, &values, &by).map_err(err)
 }
 
 // ------------------------------------------------------------------ số liệu tổng hợp

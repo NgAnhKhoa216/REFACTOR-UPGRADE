@@ -62,6 +62,7 @@ fn rust_engine_matches_legacy_html_calc() {
             branch_target: opt(&cfg_js["branchTarget"]).unwrap_or(85),
             review_target: opt(&cfg_js["dgTarget"]).unwrap_or(30),
             penalty_rate: opt(&cfg_js["penaltyRate"]).unwrap_or(50000),
+            penalty_mode: calc::PenaltyMode::Pct,
             exclude_nobill: cfg_js["excludeBH"].as_bool().unwrap_or(false),
             employees,
         };
@@ -71,7 +72,7 @@ fn rust_engine_matches_legacy_html_calc() {
             let date = e["date"].as_str().unwrap().to_string();
             let emp = e["emp"].as_str().unwrap();
             if emp == "qb" {
-                counter.insert(date, opt(&e["tt"]));
+                counter.insert(date, calc::CounterInput { tt: opt(&e["tt"]), ..Default::default() });
                 continue;
             }
             // Như bản gốc: dòng của nhân viên không có trong danh sách vẫn làm ngày xuất hiện.

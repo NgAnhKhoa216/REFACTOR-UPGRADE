@@ -3,6 +3,7 @@
 //! Target và cấu hình được lưu theo tháng, không áp ngược: tháng chưa được giao
 //! dùng giá trị của tháng gần nhất trước đó, chưa có thì dùng mặc định của bản gốc.
 
+use crate::calc::PenaltyMode;
 use crate::{check_month, invalid, Result, Store};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,9 @@ pub struct BranchSettings {
     pub branch_target: i64,
     pub review_target: i64,
     pub penalty_rate: i64,
+    /// Cách phạt; file/lệnh cũ không gửi trường này thì là `pct` như bản gốc
+    #[serde(default)]
+    pub penalty_mode: PenaltyMode,
     pub exclude_nobill: bool,
 }
 
@@ -28,6 +32,7 @@ impl Default for BranchSettings {
             branch_target: DEFAULT_BRANCH_TARGET,
             review_target: DEFAULT_REVIEW_TARGET,
             penalty_rate: DEFAULT_PENALTY_RATE,
+            penalty_mode: PenaltyMode::Pct,
             exclude_nobill: false,
         }
     }
@@ -61,7 +66,7 @@ pub fn branch_for_month(s: &Store, month: &str) -> Result<MonthSettings> {
     let row = s
         .conn
         .query_row(
-            "SELECT month, branch_target, review_target, penalty_rate, exclude_nobill FROM branch_settings
+            "SELECT month, branch_target, review_target, penalty_rate, exclude_nobill, penalty_mode FROM branch_settings
              WHERE month <= ?1 ORDER BY month DESC LIMIT 1",
             [month],
             |r| {
@@ -72,6 +77,7 @@ pub fn branch_for_month(s: &Store, month: &str) -> Result<MonthSettings> {
                         review_target: r.get(2)?,
                         penalty_rate: r.get(3)?,
                         exclude_nobill: r.get::<_, i64>(4)? == 1,
+                        penalty_mode: PenaltyMode::parse(&r.get::<_, String>(5)?),
                     },
                 ))
             },
@@ -100,11 +106,11 @@ pub fn set_branch_for_month(s: &Store, month: &str, b: &BranchSettings) -> Resul
     check_month(month)?;
     validate_branch(b)?;
     s.conn.execute(
-        "INSERT INTO branch_settings(month, branch_target, review_target, penalty_rate, exclude_nobill)
-         VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO branch_settings(month, branch_target, review_target, penalty_rate, exclude_nobill, penalty_mode)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(month) DO UPDATE SET branch_target = excluded.branch_target, review_target = excluded.review_target,
-           penalty_rate = excluded.penalty_rate, exclude_nobill = excluded.exclude_nobill",
-        params![month, b.branch_target, b.review_target, b.penalty_rate, b.exclude_nobill as i64],
+           penalty_rate = excluded.penalty_rate, exclude_nobill = excluded.exclude_nobill, penalty_mode = excluded.penalty_mode",
+        params![month, b.branch_target, b.review_target, b.penalty_rate, b.exclude_nobill as i64, b.penalty_mode.as_str()],
     )?;
     Ok(())
 }

@@ -8,6 +8,10 @@
 //! (App CRM, Zalo, QR) cộng 1 cột "chưa phân loại" giữ dữ liệu cũ.
 //! Tổng đánh giá = CRM + Zalo + QR + chưa phân loại, và được dùng ở mọi chỗ
 //! bản gốc dùng `dg`, nên với dữ liệu cũ kết quả không đổi.
+//!
+//! Bổ sung sau bản gốc (mặc định tắt nên dữ liệu cũ cho kết quả y hệt):
+//! * Đánh giá tại quầy (lễ tân): cộng vào tổng đánh giá chi nhánh, không tính cho nhân viên nào.
+//! * Cách phạt `PerTt`: phạt = số TT còn thiếu trong tháng × mức phạt. Cách gốc là `Pct`.
 
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -58,12 +62,36 @@ pub fn status(p: Option<i64>, target: i64) -> Status {
     }
 }
 
+/// Cách tính tiền phạt tháng.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PenaltyMode {
+    /// Bản gốc: mỗi điểm % thấp hơn target × mức phạt
+    #[default]
+    Pct,
+    /// Mỗi TT còn thiếu để đạt target × mức phạt
+    Tt,
+}
+
+impl PenaltyMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PenaltyMode::Pct => "pct",
+            PenaltyMode::Tt => "tt",
+        }
+    }
+    pub fn parse(v: &str) -> Self {
+        if v == "tt" { PenaltyMode::Tt } else { PenaltyMode::Pct }
+    }
+}
+
 /// Cấu hình áp dụng cho một tháng (target đã được giao cho tháng đó).
 #[derive(Debug, Clone)]
 pub struct MonthConfig {
     pub branch_target: i64,
     pub review_target: i64,
     pub penalty_rate: i64,
+    pub penalty_mode: PenaltyMode,
     pub exclude_nobill: bool,
     pub employees: Vec<EmpConfig>,
 }
@@ -89,6 +117,15 @@ pub struct EntryInput {
     pub review_legacy: Option<i64>,
     pub nobill: Option<i64>,
     pub reason: String,
+}
+
+/// Dòng quầy bù trong ngày: TT và đánh giá tại quầy (null = chưa nhập).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CounterInput {
+    pub tt: Option<i64>,
+    pub review_crm: Option<i64>,
+    pub review_zalo: Option<i64>,
+    pub review_qr: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
@@ -117,7 +154,7 @@ impl Reviews {
     pub fn total(&self) -> i64 {
         self.crm + self.zalo + self.qr + self.legacy
     }
-    fn add(&mut self, o: &Reviews) {
+    pub fn add(&mut self, o: &Reviews) {
         self.crm += o.crm;
         self.zalo += o.zalo;
         self.qr += o.qr;
@@ -148,6 +185,8 @@ pub struct Day {
     pub emp: BTreeMap<i64, EmpDay>,
     pub qb: i64,
     pub qb_pct: Option<i64>,
+    /// Đánh giá tại quầy (đã gồm trong `reviews`)
+    pub qb_reviews: Reviews,
     pub tot_bill: i64,
     pub tot_base: i64,
     pub tot_nb: i64,
@@ -184,6 +223,8 @@ pub struct EmpTotal {
 pub struct Total {
     pub emp: BTreeMap<i64, EmpTotal>,
     pub qb: i64,
+    /// Đánh giá tại quầy (đã gồm trong `reviews`)
+    pub qb_reviews: Reviews,
     pub tot_bill: i64,
     pub tot_base: i64,
     pub tot_nb: i64,
@@ -219,18 +260,19 @@ pub struct MonthModel {
     pub bt: i64,
     pub dt: i64,
     pub rate: i64,
+    pub penalty_mode: PenaltyMode,
     pub ex: bool,
 }
 
 /// `Calc.compute` của bản gốc.
 ///
 /// * `entries`: các dòng của tháng (dòng ngoài tháng bị bỏ qua)
-/// * `counter`: TT quầy bù theo ngày
+/// * `counter`: quầy bù theo ngày (TT + đánh giá tại quầy)
 /// * `shift_dates`: các ngày có ca trong tháng
 pub fn compute(
     cfg: &MonthConfig,
     entries: &[EntryInput],
-    counter: &HashMap<String, Option<i64>>,
+    counter: &HashMap<String, CounterInput>,
     month: &str,
     shift_dates: &[String],
 ) -> MonthModel {
@@ -305,7 +347,10 @@ pub fn compute(
             tt += t;
             rv.add(&g);
         }
-        let qb = n(counter.get(d).copied().flatten());
+        let c = counter.get(d).copied().unwrap_or_default();
+        let qb = n(c.tt);
+        let qg = Reviews { crm: n(c.review_crm), zalo: n(c.review_zalo), qr: n(c.review_qr), legacy: 0 };
+        rv.add(&qg);
         let tot_pct = pct(tt + qb, tbe);
         days.insert(
             d.clone(),
@@ -313,6 +358,7 @@ pub fn compute(
                 emp: row,
                 qb,
                 qb_pct: pct(qb, tbe),
+                qb_reviews: qg,
                 tot_bill: tb,
                 tot_base: tbe,
                 tot_nb: tnb,
@@ -343,7 +389,11 @@ pub fn compute(
             g.add(&r.reviews);
         }
         let p = pct(t, base);
-        let penalty = p.map_or(0, |p| (m.target - p).max(0) * rate);
+        let need = if base > 0 { (min_needed(base, m.target) - t).max(0) } else { 0 };
+        let penalty = match cfg.penalty_mode {
+            PenaltyMode::Pct => p.map_or(0, |p| (m.target - p).max(0) * rate),
+            PenaltyMode::Tt => need * rate,
+        };
         emp_tot.insert(
             m.id,
             EmpTotal {
@@ -358,7 +408,7 @@ pub fn compute(
                 source_pct: g.pcts(base),
                 target: m.target,
                 status: status(p, m.target),
-                need: if base > 0 { (min_needed(base, m.target) - t).max(0) } else { 0 },
+                need,
                 penalty,
             },
         );
@@ -369,13 +419,17 @@ pub fn compute(
         rv.add(&g);
         pen += penalty;
     }
+    let mut qg = Reviews::default();
     for d in &dates {
         qb_sum += days[d].qb;
+        qg.add(&days[d].qb_reviews);
     }
+    rv.add(&qg);
     let tot_pct = pct(tt + qb_sum, tbe);
     let total = Total {
         emp: emp_tot,
         qb: qb_sum,
+        qb_reviews: qg,
         tot_bill: tb,
         tot_base: tbe,
         tot_nb: tnb,
@@ -390,7 +444,7 @@ pub fn compute(
         short: tot_pct.map(|p| (bt - p).max(0)),
         penalty: pen,
     };
-    MonthModel { month: month.to_string(), dates, emps, days, total, bt, dt, rate, ex }
+    MonthModel { month: month.to_string(), dates, emps, days, total, bt, dt, rate, penalty_mode: cfg.penalty_mode, ex }
 }
 
 #[cfg(test)]

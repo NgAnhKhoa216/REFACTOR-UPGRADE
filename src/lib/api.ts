@@ -20,7 +20,9 @@ export interface Employee {
   id: number; legacyId: string | null; name: string; active: boolean; sortOrder: number; note: string;
   createdAt: string; deactivatedAt: string | null; target: number; targetExplicit: boolean;
 }
-export interface BranchSettings { branchTarget: number; reviewTarget: number; penaltyRate: number; excludeNobill: boolean }
+/** pct: mỗi điểm % thiếu (bản gốc); tt: mỗi TT còn thiếu. */
+export type PenaltyMode = 'pct' | 'tt';
+export interface BranchSettings { branchTarget: number; reviewTarget: number; penaltyRate: number; penaltyMode: PenaltyMode; excludeNobill: boolean }
 export interface MonthSettings { month: string; settings: BranchSettings; explicit: boolean }
 
 export interface Shift {
@@ -36,10 +38,11 @@ export interface EntryValues {
 export interface StoredEntry extends EntryValues {
   workDate: string; employeeId: number; reviewLegacy: number | null; legacyFlags: string; updatedAt: string; updatedBy: string | null;
 }
-export interface CounterEntry { workDate: string; tt: number | null; note: string; updatedAt: string; updatedBy: string | null }
+export interface CounterValues { tt: number | null; reviewCrm: number | null; reviewZalo: number | null; reviewQr: number | null; note: string }
+export interface CounterEntry extends CounterValues { workDate: string; updatedAt: string; updatedBy: string | null }
 
 export interface Day {
-  qb: number; qbPct: number | null; totBill: number; totBase: number; totNb: number; empTt: number; totTt: number;
+  qb: number; qbPct: number | null; qbReviews: Reviews; totBill: number; totBase: number; totNb: number; empTt: number; totTt: number;
   reviews: Reviews; totReview: number; totPct: number | null; reviewPct: number | null; sourcePct: SourcePct; short: number | null;
 }
 export interface SheetRow {
@@ -65,10 +68,10 @@ export interface MonthModel {
   month: string; dates: string[]; emps: { id: number; name: string; target: number; active: boolean }[];
   days: Record<string, MonthDay>;
   total: {
-    emp: Record<string, EmpTotal>; qb: number; totBill: number; totBase: number; totNb: number; totTt: number; empTt: number;
+    emp: Record<string, EmpTotal>; qb: number; qbReviews: Reviews; totBill: number; totBase: number; totNb: number; totTt: number; empTt: number;
     reviews: Reviews; totReview: number; totPct: number | null; qbPct: number | null; reviewPct: number | null; sourcePct: SourcePct; short: number | null; penalty: number;
   };
-  bt: number; dt: number; rate: number; ex: boolean;
+  bt: number; dt: number; rate: number; penaltyMode: PenaltyMode; ex: boolean;
 }
 
 export interface RangeEmp {
@@ -76,13 +79,13 @@ export interface RangeEmp {
   reviews: Reviews; review: number; pct: number | null; reviewPct: number | null; sourcePct: SourcePct; status: Status; need: number; penalty: number;
 }
 export interface RangeDay {
-  date: string; totBill: number; totBase: number; totNb: number; empTt: number; qb: number; totTt: number; reviews: Reviews;
+  date: string; totBill: number; totBase: number; totNb: number; empTt: number; qb: number; qbReviews: Reviews; totTt: number; reviews: Reviews;
   totReview: number; totPct: number | null; reviewPct: number | null; sourcePct: SourcePct; branchTarget: number; shiftStatus: ShiftStatus;
 }
 export interface RangeSummary {
   from: string; to: string; months: string[]; days: RangeDay[]; emps: RangeEmp[]; totBill: number; totBase: number; totNb: number;
-  empTt: number; qb: number; totTt: number; reviews: Reviews; totReview: number; totPct: number | null; reviewPct: number | null;
-  sourcePct: SourcePct; branchTarget: number; reviewTarget: number; penaltyRate: number; penalty: number; achieved: number; notAchieved: number;
+  empTt: number; qb: number; qbReviews: Reviews; totTt: number; reviews: Reviews; totReview: number; totPct: number | null; reviewPct: number | null;
+  sourcePct: SourcePct; branchTarget: number; reviewTarget: number; penaltyRate: number; penaltyMode: PenaltyMode; penalty: number; achieved: number; notAchieved: number;
 }
 
 export interface BackupRecord {
@@ -132,7 +135,7 @@ export const api = {
 
   daySheet: (date: string) => call<DaySheet>('day_sheet', { date }),
   entrySave: (date: string, employeeId: number, values: EntryValues, by: string) => call<StoredEntry | null>('entry_save', { date, employeeId, values, by }),
-  counterSave: (date: string, tt: number | null, note: string, by: string) => call<CounterEntry | null>('counter_save', { date, tt, note, by }),
+  counterSave: (date: string, values: CounterValues, by: string) => call<CounterEntry | null>('counter_save', { date, values, by }),
 
   monthModel: (month: string) => call<MonthModel>('month_model', { month }),
   rangeSummary: (from: string, to: string) => call<RangeSummary>('range_summary', { from, to }),

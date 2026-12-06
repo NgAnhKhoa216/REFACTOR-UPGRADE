@@ -1,11 +1,11 @@
 import * as React from 'react';
-import { api, type BranchSettings, type ManagerInfo } from '@/lib/api';
+import { api, type BranchSettings, type ManagerInfo, type PenaltyMode } from '@/lib/api';
 import { useApp, useRun } from '@/app';
 import { PageHeader } from '@/shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/input';
+import { Field, Input, Select } from '@/components/ui/input';
 import { fmtMonth, monthOf, todayKey } from '@/lib/format';
 
 export function SettingsPage() {
@@ -22,7 +22,7 @@ export function SettingsPage() {
 
   React.useEffect(() => {
     api.settingsMonth(month).then((s) => {
-      setForm({ branchTarget: String(s.settings.branchTarget), reviewTarget: String(s.settings.reviewTarget), penaltyRate: String(s.settings.penaltyRate), excludeNobill: '' });
+      setForm({ branchTarget: String(s.settings.branchTarget), reviewTarget: String(s.settings.reviewTarget), penaltyRate: String(s.settings.penaltyRate), penaltyMode: s.settings.penaltyMode, excludeNobill: '' });
       setExclude(s.settings.excludeNobill);
       setExplicit(s.explicit);
     });
@@ -45,16 +45,27 @@ export function SettingsPage() {
             <p className="text-sm text-muted">Áp dụng cho {fmtMonth(month).toLowerCase()} và các tháng sau chưa cấu hình riêng. Không thay đổi số liệu các tháng trước.</p>
             <Field label="Tháng"><Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-40" /></Field>
             {form && (
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <Field label="Target TT chi nhánh (%)"><Input inputMode="numeric" value={form.branchTarget} onChange={(e) => setForm({ ...form, branchTarget: e.target.value })} /></Field>
                 <Field label="Target đánh giá (%)"><Input inputMode="numeric" value={form.reviewTarget} onChange={(e) => setForm({ ...form, reviewTarget: e.target.value })} /></Field>
-                <Field label="Phạt mỗi điểm % thiếu (đ)"><Input inputMode="numeric" value={form.penaltyRate} onChange={(e) => setForm({ ...form, penaltyRate: e.target.value })} /></Field>
+                <Field label="Cách tính phạt">
+                  <Select value={form.penaltyMode} onChange={(e) => setForm({ ...form, penaltyMode: e.target.value })}>
+                    <option value="pct">Theo điểm % thiếu</option>
+                    <option value="tt">Theo số TT thiếu</option>
+                  </Select>
+                </Field>
+                <Field label={form.penaltyMode === 'tt' ? 'Phạt mỗi TT thiếu (đ)' : 'Phạt mỗi điểm % thiếu (đ)'}><Input inputMode="numeric" value={form.penaltyRate} onChange={(e) => setForm({ ...form, penaltyRate: e.target.value })} /></Field>
+                <p className="col-span-2 text-xs text-muted">
+                  {form.penaltyMode === 'tt'
+                    ? 'Ví dụ: target 90%, 20 bill cần 18 TT, xin được 10 TT, thiếu 8 TT, phạt 8 × mức phạt. Tính trên lũy kế tháng.'
+                    : 'Ví dụ: target 90%, đạt 80%, thiếu 10 điểm, phạt 10 × mức phạt. Tính trên lũy kế tháng (cách của bản HTML cũ).'}
+                </p>
               </div>
             )}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={exclude} onChange={(e) => setExclude(e.target.checked)} />Trừ bill BH không lấy TT khỏi số bill khi tính %</label>
             <div>
               <Button disabled={!form} onClick={() => form && guard(() => api.settingsSetMonth(month, {
-                branchTarget: Number(form.branchTarget), reviewTarget: Number(form.reviewTarget), penaltyRate: Number(form.penaltyRate), excludeNobill: exclude,
+                branchTarget: Number(form.branchTarget), reviewTarget: Number(form.reviewTarget), penaltyRate: Number(form.penaltyRate), penaltyMode: form.penaltyMode as PenaltyMode, excludeNobill: exclude,
               }), `Đã lưu cài đặt ${fmtMonth(month).toLowerCase()}.`).then((r) => r && (setExplicit(true), app.bump()))}>Lưu cài đặt tháng</Button>
             </div>
             <p className="text-xs text-muted">Target TT từng nhân viên được giao ở mục Quản lý nhân viên.</p>

@@ -48,6 +48,8 @@ function parseDraft(d: Draft): { values?: EntryValues; errors: Partial<Record<Nu
 
 const tone = (s: Status) => (s === 'ok' ? 'ok' : s === 'warn' ? 'warn' : s === 'bad' ? 'bad' : 'none');
 
+const QB_EMPTY = { tt: '', reviewCrm: '', reviewZalo: '', reviewQr: '', note: '' };
+
 export function EntryPage() {
   const app = useApp();
   const run = useRun();
@@ -62,7 +64,7 @@ export function EntryPage() {
   const [operators, setOperators] = React.useState<string[]>([]);
   const [confirmClose, setConfirmClose] = React.useState(false);
   const [reopen, setReopen] = React.useState(false);
-  const [qbDraft, setQbDraft] = React.useState({ tt: '', note: '' });
+const [qbDraft, setQbDraft] = React.useState(QB_EMPTY);
   const [qbState, setQbState] = React.useState<RowState>({ state: 'idle' });
 
   const timers = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -91,7 +93,9 @@ export function EntryPage() {
         return next;
       });
       if (focused.current !== 'qb' && !['dirty', 'saving', 'error'].includes(qbStateRef.current.state)) {
-        setQbDraft({ tt: s.counter?.tt == null ? '' : String(s.counter.tt), note: s.counter?.note ?? '' });
+        const c = s.counter;
+        const str = (v: number | null | undefined) => (v == null ? '' : String(v));
+        setQbDraft({ tt: str(c?.tt), reviewCrm: str(c?.reviewCrm), reviewZalo: str(c?.reviewZalo), reviewQr: str(c?.reviewQr), note: c?.note ?? '' });
       }
     } catch (e) {
       setLoadError(errText(e));
@@ -151,15 +155,16 @@ export function EntryPage() {
   const saveQb = React.useCallback(() => {
     clearTimeout(timers.current.qb);
     delete timers.current.qb;
-    const { tt, note } = qbRef.current;
-    const raw = tt.trim();
-    if (raw !== '' && !/^\d+$/.test(raw)) {
+    const d = qbRef.current;
+    const nums = [d.tt, d.reviewCrm, d.reviewZalo, d.reviewQr].map((v) => v.trim());
+    if (nums.some((v) => v !== '' && !/^\d+$/.test(v))) {
       setQbState({ state: 'error', error: 'Chỉ nhập số nguyên không âm' });
       return Promise.resolve();
     }
+    const [tt, reviewCrm, reviewZalo, reviewQr] = nums.map((v) => (v === '' ? null : Number(v)));
     setQbState({ state: 'saving' });
     const p = (chains.current.qb ?? Promise.resolve()).then(() =>
-      api.counterSave(date, raw === '' ? null : Number(raw), note, app.operator).then(
+      api.counterSave(date, { tt, reviewCrm, reviewZalo, reviewQr, note: d.note }, app.operator).then(
         () => {
           setQbState({ state: 'saved' });
           setLastSaved(new Date());
@@ -372,25 +377,27 @@ export function EntryPage() {
         </CardContent>
       </Card>
 
-      {/* Phần C: quầy bù */}
+      {/* Phần C: quầy lễ tân (quầy bù) */}
       <Card className="border-accent/40">
         <CardHeader>
-          <CardTitle>Quầy bù</CardTitle>
-          <span className="text-xs text-muted">TT xin thêm tại quầy, tính vào tổng TT chi nhánh (không có bill riêng).</span>
+          <CardTitle>Quầy lễ tân (quầy bù)</CardTitle>
+          <span className="text-xs text-muted">TT và đánh giá xin thêm tại quầy, cộng vào tổng chi nhánh (không có bill riêng, không tính cho nhân viên nào).</span>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-4">
-          <Field label="Tổng TT quầy bù">
-            <Input
-              inputMode="numeric"
-              className={cn('num w-32 text-right', qbState.state === 'error' && 'border-bad')}
-              disabled={!editable}
-              value={qbDraft.tt}
-              onChange={(e) => changeQb({ tt: e.target.value })}
-              onFocus={() => (focused.current = 'qb')}
-              onBlur={() => { focused.current = null; if (timers.current.qb) saveQb(); }}
-            />
-          </Field>
-          <Field label="Ghi chú" className="flex-1">
+          {([['tt', 'TT quầy bù'], ['reviewCrm', 'ĐG App CRM'], ['reviewZalo', 'ĐG Zalo'], ['reviewQr', 'ĐG QR']] as const).map(([k, label]) => (
+            <Field key={k} label={label}>
+              <Input
+                inputMode="numeric"
+                className={cn('num w-28 text-right', qbState.state === 'error' && 'border-bad')}
+                disabled={!editable}
+                value={qbDraft[k]}
+                onChange={(e) => changeQb({ [k]: e.target.value })}
+                onFocus={() => (focused.current = 'qb')}
+                onBlur={() => { focused.current = null; if (timers.current.qb) saveQb(); }}
+              />
+            </Field>
+          ))}
+          <Field label="Ghi chú" className="min-w-48 flex-1">
             <Input
               maxLength={200}
               disabled={!editable}
@@ -401,7 +408,7 @@ export function EntryPage() {
             />
           </Field>
           <RowIcon st={qbState} />
-          {day && <span className="text-sm text-muted">Tỷ lệ quầy bù: <b className="num text-foreground">{P(day.qbPct)}</b></span>}
+          {day && <span className="text-sm text-muted">Tỷ lệ quầy bù: <b className="num text-foreground">{P(day.qbPct)}</b> · ĐG tại quầy: <b className="num text-foreground">{day.qbReviews.crm + day.qbReviews.zalo + day.qbReviews.qr}</b></span>}
         </CardContent>
       </Card>
 

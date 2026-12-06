@@ -1,7 +1,7 @@
 //! Test nghiệp vụ trên database SQLite thật (file tạm).
 
 use ttbill_core::{
-    auth, backup, calc::Status, employees, entries, entries::EntryValues, export, import, model, settings, shifts,
+    auth, backup, calc, calc::Status, employees, entries, entries::EntryValues, export, import, model, settings, shifts,
     shifts::ShiftStatus, Error, Store,
 };
 
@@ -126,15 +126,20 @@ fn branch_totals_reviews_counter_and_nobill() {
     shifts::open(s, d, "A").unwrap();
     entries::save(s, d, a, &EntryValues { bill: Some(10), tt: Some(8), review_crm: Some(2), review_zalo: Some(1), review_qr: Some(3), nobill: Some(2), reason: "Bill BH".into() }, "A").unwrap();
     entries::save(s, d, b, &EntryValues { bill: Some(10), tt: Some(9), review_qr: Some(1), ..Default::default() }, "A").unwrap();
-    entries::save_counter(s, d, Some(3), "khách quay lại", "A").unwrap();
+    let qv = entries::CounterValues { tt: Some(3), review_zalo: Some(2), note: "khách quay lại".into(), ..Default::default() };
+    entries::save_counter(s, d, &qv, "A").unwrap();
+    assert!(entries::save_counter(s, d, &entries::CounterValues { review_qr: Some(-1), ..Default::default() }, "A").is_err());
     let sheet = model::day_sheet(s, d).unwrap();
     let day = sheet.day.unwrap();
     assert_eq!(day.tot_bill, 20);
     assert_eq!(day.tot_base, 18); // trừ 2 bill BH
     assert_eq!(day.tot_tt, 20); // 8 + 9 + quầy bù 3
     assert_eq!(day.tot_pct, Some(111)); // round(20 * 100 / 18)
-    assert_eq!((day.reviews.crm, day.reviews.zalo, day.reviews.qr), (2, 1, 4));
-    assert_eq!(day.review_pct, Some(39)); // round(7 * 100 / 18)
+    // đánh giá tại quầy (Zalo 2) cộng vào chi nhánh, không vào nhân viên
+    assert_eq!((day.reviews.crm, day.reviews.zalo, day.reviews.qr), (2, 3, 4));
+    assert_eq!(day.qb_reviews.zalo, 2);
+    assert_eq!(day.review_pct, Some(50)); // round(9 * 100 / 18)
+    assert_eq!(day.emp.values().map(|e| e.reviews.zalo).sum::<i64>(), 1);
     let ra = &sheet.rows[0];
     assert_eq!((ra.day_pct, ra.day_status), (Some(100), Status::Ok)); // 8/8
     assert_eq!(sheet.rows[1].day_pct, Some(90));
@@ -143,6 +148,30 @@ fn branch_totals_reviews_counter_and_nobill() {
     let r = model::range_summary(s, "2026-12-01", "2026-12-31").unwrap();
     let m = model::month_model(s, "2026-12").unwrap();
     assert_eq!((r.tot_pct, r.penalty, r.qb, r.tot_review), (m.total.tot_pct, m.total.penalty, m.total.qb, m.total.tot_review));
+    assert_eq!((r.tot_review, r.qb_reviews.zalo), (9, 2));
+}
+
+#[test]
+fn penalty_per_missing_tt_from_chosen_month() {
+    let mut e = env();
+    let s = &mut e.store;
+    // Tháng 11 phạt theo % (cách gốc), từ tháng 12 phạt theo số TT thiếu.
+    settings::set_branch_for_month(s, "2026-11", &settings::BranchSettings { penalty_rate: 50_000, ..Default::default() }).unwrap();
+    let tt_mode = settings::BranchSettings { penalty_rate: 20_000, penalty_mode: calc::PenaltyMode::Tt, ..Default::default() };
+    settings::set_branch_for_month(s, "2026-12", &tt_mode).unwrap();
+    let a = emp(s, "A", 90, "2026-11");
+    for d in ["2026-11-10", "2026-12-10"] {
+        shifts::open(s, d, "A").unwrap();
+        entries::save(s, d, a, &EntryValues { bill: Some(20), tt: Some(10), ..Default::default() }, "A").unwrap();
+    }
+    // 10/20 = 50%, target 90: thiếu 40 điểm; cần ceil(89.5*20/100)=18 TT, đang có 10 => thiếu 8 TT
+    let nov = model::month_model(s, "2026-11").unwrap();
+    assert_eq!(nov.total.emp[&a].penalty, 40 * 50_000);
+    let dec = model::month_model(s, "2026-12").unwrap();
+    assert_eq!((dec.total.emp[&a].need, dec.total.emp[&a].penalty), (8, 8 * 20_000));
+    assert_eq!(dec.total.penalty, 160_000);
+    // Tháng sau kế thừa cách phạt mới
+    assert_eq!(settings::branch_for_month(s, "2027-01").unwrap().settings.penalty_mode, calc::PenaltyMode::Tt);
 }
 
 #[test]
@@ -275,4 +304,29 @@ fn reports_export_files() {
     let json = export::export_json(s).unwrap();
     assert_eq!(json["tables"]["daily_entries"].as_array().unwrap().len(), 1);
     assert!(json["tables"].get("managers").is_none());
+}
+
+/// Database tạo bởi bản 0.1.0 (schema 1) được nâng cấp: sao lưu trước, giữ số liệu và cách phạt cũ.
+#[test]
+fn migrates_v1_database_with_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("data/ttbill.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    {
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch(include_str!("../migrations/0001_init.sql")).unwrap();
+        c.execute_batch(
+            "PRAGMA user_version = 1;
+             INSERT INTO branch_settings VALUES ('2026-11', 85, 30, 50000, 0);
+             INSERT INTO counter_entries(work_date, tt, note, updated_at) VALUES ('2026-11-02', 4, '', 'x');",
+        )
+        .unwrap();
+    }
+    let s = Store::open(&db, dir.path().join("backups"), "0.2.0").unwrap();
+    assert_eq!(s.schema_version().unwrap(), 2);
+    assert!(backup::list(&s).unwrap().iter().any(|b| b.kind == "pre_migration"));
+    let b = settings::branch_for_month(&s, "2026-11").unwrap().settings;
+    assert_eq!((b.penalty_rate, b.penalty_mode), (50000, calc::PenaltyMode::Pct));
+    let c = entries::get_counter(&s, "2026-11-02").unwrap().unwrap();
+    assert_eq!((c.tt, c.review_crm), (Some(4), None));
 }
