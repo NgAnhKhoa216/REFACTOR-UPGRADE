@@ -1,7 +1,7 @@
 //! Công thức KPI và tiền phạt.
 //!
 //! Đây là bản chuyển NGUYÊN VẸN của `Calc` trong file HTML gốc
-//! (`legacy/calc.js`). Mọi thay đổi ở đây phải giữ test đối chiếu
+//! (`legacy/calc.cjs`). Mọi thay đổi ở đây phải giữ test đối chiếu
 //! `tests/parity.rs` xanh: kết quả phải giống hệt code JS gốc.
 //!
 //! Khác biệt duy nhất so với bản gốc: trường `dg` được tách thành 3 nguồn
@@ -101,7 +101,19 @@ pub struct Reviews {
     pub legacy: i64,
 }
 
+/// Tỷ lệ đánh giá từng nguồn = pct(nguồn, base). Không có Target riêng: so với Target ĐG chung.
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcePct {
+    pub crm: Option<i64>,
+    pub zalo: Option<i64>,
+    pub qr: Option<i64>,
+}
+
 impl Reviews {
+    pub fn pcts(&self, base: i64) -> SourcePct {
+        SourcePct { crm: pct(self.crm, base), zalo: pct(self.zalo, base), qr: pct(self.qr, base) }
+    }
     pub fn total(&self) -> i64 {
         self.crm + self.zalo + self.qr + self.legacy
     }
@@ -125,6 +137,7 @@ pub struct EmpDay {
     pub review: i64,
     pub pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     /// Ô "Số bill" đã có giá trị (kể cả 0)
     pub entered: bool,
 }
@@ -144,6 +157,7 @@ pub struct Day {
     pub tot_review: i64,
     pub tot_pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     pub short: Option<i64>,
 }
 
@@ -158,6 +172,7 @@ pub struct EmpTotal {
     pub review: i64,
     pub pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     pub target: i64,
     pub status: Status,
     pub need: i64,
@@ -179,6 +194,7 @@ pub struct Total {
     pub tot_pct: Option<i64>,
     pub qb_pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     pub short: Option<i64>,
     pub penalty: i64,
 }
@@ -279,6 +295,7 @@ pub fn compute(
                     review: g.total(),
                     pct: pct(t, eb),
                     review_pct: pct(g.total(), eb),
+                    source_pct: g.pcts(eb),
                     entered: e.bill.is_some(),
                 },
             );
@@ -305,6 +322,7 @@ pub fn compute(
                 tot_review: rv.total(),
                 tot_pct,
                 review_pct: pct(rv.total(), tbe),
+                source_pct: rv.pcts(tbe),
                 short: tot_pct.map(|p| (bt - p).max(0)),
             },
         );
@@ -337,6 +355,7 @@ pub fn compute(
                 review: g.total(),
                 pct: p,
                 review_pct: pct(g.total(), base),
+                source_pct: g.pcts(base),
                 target: m.target,
                 status: status(p, m.target),
                 need: if base > 0 { (min_needed(base, m.target) - t).max(0) } else { 0 },
@@ -367,6 +386,7 @@ pub fn compute(
         tot_pct,
         qb_pct: pct(qb_sum, tbe),
         review_pct: pct(rv.total(), tbe),
+        source_pct: rv.pcts(tbe),
         short: tot_pct.map(|p| (bt - p).max(0)),
         penalty: pen,
     };
@@ -386,5 +406,8 @@ mod tests {
         assert_eq!(status(Some(84), 95), Status::Bad);
         assert_eq!(status(Some(95), 95), Status::Ok);
         assert_eq!(status(None, 95), Status::None);
+        let r = Reviews { crm: 1, zalo: 0, qr: 5, legacy: 2 };
+        assert_eq!(r.pcts(8), SourcePct { crm: Some(13), zalo: Some(0), qr: Some(63) });
+        assert_eq!(r.pcts(0), SourcePct::default());
     }
 }

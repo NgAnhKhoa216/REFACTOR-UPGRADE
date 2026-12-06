@@ -1,9 +1,9 @@
 // Sinh bộ dữ liệu đối chiếu: chạy hàm Calc.compute GỐC của bản HTML trên dữ liệu ngẫu nhiên
 // và các ca biên, ghi input + kết quả ra JSON để test Rust (crates/core/tests/parity.rs) so sánh.
 //
-//   node legacy/gen-parity.js > crates/core/tests/fixtures/parity.json
+//   node legacy/gen-parity.cjs   (in JSON ra stdout)
 'use strict';
-const Calc = require('./calc.js');
+const Calc = require('./calc.cjs');
 
 let seed = 20261206;
 function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }

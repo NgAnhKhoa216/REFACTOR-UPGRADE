@@ -1,6 +1,6 @@
 //! Đối chiếu engine Rust với hàm `Calc.compute` GỐC của bản HTML.
 //!
-//! Test chạy `node legacy/gen-parity.js` (code JS gốc, không sửa) để sinh 305 bộ dữ liệu
+//! Test chạy `node legacy/gen-parity.cjs` (code JS gốc, không sửa) để sinh 305 bộ dữ liệu
 //! (dữ liệu mẫu tháng 11/2026, các ca biên và dữ liệu ngẫu nhiên), rồi so từng con số.
 
 use serde_json::Value;
@@ -31,7 +31,7 @@ fn o(v: Option<i64>) -> Value {
 fn rust_engine_matches_legacy_html_calc() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let out = std::process::Command::new("node")
-        .arg("legacy/gen-parity.js")
+        .arg("legacy/gen-parity.cjs")
         .current_dir(&root)
         .output()
         .expect("cần Node.js để chạy code gốc của bản HTML");

@@ -1,7 +1,7 @@
 //! Đọc dữ liệu từ database và tính chỉ số bằng `calc`. Mọi màn hình, báo cáo
 //! và file xuất đều đi qua đây để dùng chung một công thức.
 
-use crate::calc::{self, Day, EmpConfig, EntryInput, MonthConfig, MonthModel, Reviews, Status};
+use crate::calc::{self, Day, EmpConfig, EntryInput, MonthConfig, MonthModel, Reviews, SourcePct, Status};
 use crate::entries::{self, CounterEntry, EntryValues, StoredEntry};
 use crate::settings::{self, BranchSettings};
 use crate::shifts::{self, Shift};
@@ -210,6 +210,7 @@ pub struct RangeEmp {
     pub review: i64,
     pub pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     pub status: Status,
     pub need: i64,
     pub penalty: i64,
@@ -220,6 +221,7 @@ pub struct RangeEmp {
 pub struct RangeDay {
     pub date: String,
     pub tot_bill: i64,
+    pub tot_base: i64,
     pub tot_nb: i64,
     pub emp_tt: i64,
     pub qb: i64,
@@ -228,6 +230,7 @@ pub struct RangeDay {
     pub tot_review: i64,
     pub tot_pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     pub branch_target: i64,
     pub shift_status: shifts::ShiftStatus,
 }
@@ -250,6 +253,7 @@ pub struct RangeSummary {
     pub tot_review: i64,
     pub tot_pct: Option<i64>,
     pub review_pct: Option<i64>,
+    pub source_pct: SourcePct,
     /// Cấu hình của tháng cuối trong khoảng
     pub branch_target: i64,
     pub review_target: i64,
@@ -308,6 +312,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
             days.push(RangeDay {
                 date: d.clone(),
                 tot_bill: day.tot_bill,
+                tot_base: day.tot_base,
                 tot_nb: day.tot_nb,
                 emp_tt: day.emp_tt,
                 qb: day.qb,
@@ -316,6 +321,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
                 tot_review: day.tot_review,
                 tot_pct: day.tot_pct,
                 review_pct: day.review_pct,
+                source_pct: day.source_pct,
                 branch_target: model.bt,
                 shift_status: shift_list.get(d).copied().unwrap_or(shifts::ShiftStatus::None),
             });
@@ -337,6 +343,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
                     review: 0,
                     pct: None,
                     review_pct: None,
+                    source_pct: SourcePct::default(),
                     status: Status::None,
                     need: 0,
                     penalty: 0,
@@ -360,6 +367,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
         r.review = r.reviews.total();
         r.pct = calc::pct(r.tt, r.base);
         r.review_pct = calc::pct(r.review, r.base);
+        r.source_pct = r.reviews.pcts(r.base);
         r.status = calc::status(r.pct, r.target);
         r.need = if r.base > 0 { (calc::min_needed(r.base, r.target) - r.tt).max(0) } else { 0 };
         out_emps.push(r);
@@ -387,6 +395,7 @@ pub fn range_summary(s: &Store, from: &str, to: &str) -> Result<RangeSummary> {
         reviews,
         tot_pct: calc::pct(emp_tt + qb, tot_base),
         review_pct: calc::pct(reviews.total(), tot_base),
+        source_pct: reviews.pcts(tot_base),
         branch_target: last.branch_target,
         review_target: last.review_target,
         penalty_rate: last.penalty_rate,

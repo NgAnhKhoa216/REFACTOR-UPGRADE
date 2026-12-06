@@ -203,7 +203,7 @@ fn auto_backup_retention_and_update_backup() {
 fn legacy_import_matches_html_results() {
     let mut e = env();
     let s = &mut e.store;
-    // Dữ liệu mẫu của bản HTML + kết quả mà code JS gốc tính (xem legacy/gen-parity.js)
+    // Dữ liệu mẫu của bản HTML + kết quả mà code JS gốc tính (xem legacy/gen-parity.cjs)
     let export = serde_json::json!({
         "format": "tt-bill-export",
         "docs": {
@@ -243,6 +243,18 @@ fn legacy_import_matches_html_results() {
     let rep = import::import(&mut e2.store, &serde_json::to_vec(&wrong).unwrap(), None).unwrap();
     assert!(!rep.committed && !rep.mismatches.is_empty());
     assert!(employees::list(&e2.store).unwrap().is_empty());
+}
+
+/// File thật do nút "Xuất dữ liệu" của bản HTML tạo ra (dữ liệu mẫu có sẵn trong HTML, chạy trên trình duyệt).
+/// Tạo lại: node legacy/add-export-button.cjs ... rồi bấm nút, xem docs/CHUYEN-DU-LIEU.md.
+#[test]
+fn legacy_import_real_html_export_file() {
+    let mut e = env();
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sample-export.json")).unwrap();
+    let rep = import::import(&mut e.store, &bytes, Some("sample-export.json")).unwrap();
+    assert!(rep.committed && rep.mismatches.is_empty(), "{:?}", rep.mismatches);
+    assert_eq!(rep.verified_months, ["2026-11"]);
+    assert!(rep.entries > 0 && rep.employees > 0);
 }
 
 #[test]
