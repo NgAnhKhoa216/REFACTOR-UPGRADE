@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      # Typecheck + build giao diện (Tauri cần thư mục dist khi biên dịch).
+      - run: npm run build
+      # Gồm kiểm thử đối chiếu công thức với code JS gốc (cần Node).
+      - run: cargo test --workspace --locked

@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Bảng màu: xám trung tính + xanh navy của bản gốc làm màu nhấn; xanh/vàng/đỏ chỉ dùng cho trạng thái. */
+:root {
+  --background: #f5f6fa;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --border: #dde1ec;
+  --border-soft: #e9ecf3;
+  --foreground: #172036;
+  --muted: #5b6480;
+  --accent: #27408b;
+  --accent-fg: #ffffff;
+  --accent-soft: #e3e9f8;
+  --ok: #17784f;
+  --ok-soft: #dcf2e6;
+  --warn: #8f5508;
+  --warn-soft: #fbeccc;
+  --bad: #b3261e;
+  --bad-soft: #fadfdc;
+  /* 4 nguồn đánh giá: bảng màu đã kiểm tra mù màu (validate_palette.js) */
+  --crm: #257de0;
+  --zalo: #f47230;
+  --qr: #00b894;
+  --legacy: #f2a600;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0e1322;
+  --surface: #161c30;
+  --surface-2: #1d2540;
+  --border: #2b3454;
+  --border-soft: #232b47;
+  --foreground: #e7eaf5;
+  --muted: #9aa3c0;
+  --accent: #93aaff;
+  --accent-fg: #0e1322;
+  --accent-soft: #243059;
+  --ok: #5fd3a0;
+  --ok-soft: #133729;
+  --warn: #f2b655;
+  --warn-soft: #3a2c12;
+  --bad: #ff8d84;
+  --bad-soft: #3d1c1a;
+  --crm: #338ced;
+  --zalo: #e76624;
+  --qr: #00a888;
+  --legacy: #d28e05;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-crm: var(--crm);
+  --color-zalo: var(--zalo);
+  --color-qr: var(--qr);
+  --color-legacy: var(--legacy);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-background text-foreground font-sans antialiased;
+  font-size: 14px;
+}
+* {
+  @apply border-border;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body,
+  #root {
+    background: white;
+    color: black;
+    height: auto;
+  }
+  .print-area {
+    overflow: visible !important;
+  }
+}
