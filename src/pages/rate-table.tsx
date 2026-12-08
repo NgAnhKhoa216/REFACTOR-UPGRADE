@@ -5,6 +5,9 @@ import { PageHeader } from '@/shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Field, Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Megaphone } from 'lucide-react';
 import { P, fmtDate, fmtMonth, fmtVnd, monthOf, statusText, todayKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +23,7 @@ export function RateTable() {
   const [metric, setMetric] = React.useState<Metric>('tt');
   const [m, setM] = React.useState<MonthModel | null>(null);
   const [error, setError] = React.useState('');
+  const [notice, setNotice] = React.useState(false);
   React.useEffect(() => {
     api.monthModel(month).then((x) => { setM(x); setError(''); }, (e) => setError(errText(e)));
   }, [month, app.dataVersion]);
@@ -42,7 +46,9 @@ export function RateTable() {
             <button key={k} onClick={() => setMetric(k)} className={cn('h-9 px-3 text-sm', metric === k ? 'bg-accent-soft font-medium text-accent' : 'bg-surface text-muted hover:bg-surface-2')}>{l}</button>
           ))}
         </div>
+        <Button variant="outline" disabled={!m || !m.dates.length} onClick={() => setNotice(true)}><Megaphone />Thông báo phạt</Button>
       </PageHeader>
+      {m && notice && <PenaltyNotice m={m} branch={app.info.branchName} onClose={() => setNotice(false)} />}
       {error && <p className="text-bad">{error}</p>}
       {m && (!m.emps.length || !m.dates.length) && <Card className="p-8 text-center text-muted">Chưa có số liệu trong tháng này.</Card>}
       {m && m.emps.length > 0 && m.dates.length > 0 && (
@@ -182,5 +188,59 @@ function NobillList({ m }: { m: MonthModel }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Soạn nội dung thông báo phạt tháng từ số liệu backend (lũy kế tháng), để dán lên nhóm Messenger. */
+export function penaltyNoticeText(m: MonthModel, branch: string): string {
+  const last = m.dates[m.dates.length - 1];
+  const rows = m.emps
+    .map((e) => ({ e, t: m.total.emp[String(e.id)] }))
+    .filter(({ t }) => t && t.pct != null);
+  const fined = rows.filter(({ t }) => t.penalty > 0).sort((a, b) => b.t.penalty - a.t.penalty);
+  const ok = rows.filter(({ t }) => t.penalty === 0);
+  const rule = m.penaltyMode === 'tt' ? `mỗi TT thiếu phạt ${fmtVnd(m.rate)}` : `thiếu 1% so với Target phạt ${fmtVnd(m.rate)}`;
+  const lines = [
+    `📢 THÔNG BÁO PHẠT THÔNG TIN ${fmtMonth(m.month).toUpperCase()}`,
+    `${branch} · số liệu lũy kế đến ngày ${fmtDate(last)}`,
+    `Quy định: ${rule}.`,
+    '',
+  ];
+  if (fined.length) {
+    fined.forEach(({ e, t }, i) => {
+      const gap = m.penaltyMode === 'tt' ? `thiếu ${t.need} TT` : `thiếu ${t.target - (t.pct ?? 0)}%`;
+      lines.push(`${i + 1}. ${e.name}: ${t.pct}% / Target ${t.target}% (${gap}) → phạt ${fmtVnd(t.penalty)}`);
+    });
+    lines.push('', `Tổng tiền phạt: ${fmtVnd(m.total.penalty)}`);
+  } else {
+    lines.push('Tất cả nhân viên đều đạt Target, không ai bị phạt. 👏');
+  }
+  if (ok.length && fined.length) lines.push(`Đạt Target: ${ok.map(({ e }) => e.name).join(', ')} 👏`);
+  return lines.join('\n');
+}
+
+function PenaltyNotice({ m, branch, onClose }: { m: MonthModel; branch: string; onClose: () => void }) {
+  const app = useApp();
+  const [text, setText] = React.useState(() => penaltyNoticeText(m, branch));
+  const ref = React.useRef<HTMLTextAreaElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      ref.current?.select();
+      document.execCommand('copy');
+    }
+    app.toast('Đã sao chép thông báo. Dán vào nhóm Messenger.', 'ok');
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="Thông báo phạt" description="Có thể sửa nội dung trước khi sao chép." className="w-[640px]">
+        <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} className="h-80 w-full rounded-md border bg-surface p-3 text-sm" />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setText(penaltyNoticeText(m, branch))}>Soạn lại</Button>
+          <Button onClick={copy}>Sao chép</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
