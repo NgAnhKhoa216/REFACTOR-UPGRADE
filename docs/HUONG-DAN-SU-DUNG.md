@@ -47,6 +47,8 @@ Mọi số liệu lấy từ database, không có số mẫu.
 
 Bảng theo tháng giống bản HTML: mỗi nhân viên có Bill/TT/% từng ngày, dòng tổng và tiền phạt. Chuyển giữa TT, Đánh giá tổng, App CRM, Zalo, QR. Phía dưới là danh sách bill BH không lấy TT.
 
+**Thông báo phạt**: bấm nút **Thông báo phạt** ở góc trên. Phần mềm soạn sẵn nội dung: từng nhân viên bị phạt (tỷ lệ, Target, số % thiếu, tiền phạt), tổng tiền phạt và những người đạt Target. Có thể sửa nội dung, rồi bấm **Sao chép** và dán vào nhóm Messenger.
+
 ## 6. Quản lý nhân viên và target
 
 Mục **Quản lý nhân viên** (cần PIN):
@@ -58,10 +60,9 @@ Mục **Quản lý nhân viên** (cần PIN):
 
 ## 7. Cài đặt
 
-- **Target và mức phạt theo tháng**: target TT chi nhánh, target đánh giá, cách tính phạt, mức phạt, có trừ bill BH khỏi số bill khi tính % hay không. Áp dụng từ tháng chọn trở đi.
-  - *Theo điểm % thiếu* (cách của bản HTML cũ): phạt = số điểm % thấp hơn target × mức phạt.
-  - *Theo số TT thiếu*: phạt = số TT còn thiếu để đạt target × mức phạt. Ví dụ target 90%, 20 bill cần 18 TT, xin được 10 TT, thiếu 8 TT.
-  - Đổi cách phạt cho tháng nào thì chỉ tháng đó và các tháng sau đổi; tháng trước giữ nguyên.
+- **Target và mức phạt theo tháng**: target TT chi nhánh, target đánh giá, mức phạt mỗi 1% thiếu so với Target (mặc định 50.000 đ), có trừ bill BH khỏi số bill khi tính % hay không. Áp dụng từ tháng chọn trở đi, tháng trước giữ nguyên.
+  - Phạt = số % thiếu so với Target TT của nhân viên × mức phạt, tính trên lũy kế tháng. Ví dụ Target 95%, đạt 90%, thiếu 5%, phạt 250.000 đ.
+  - Tháng nào đã lưu cách phạt theo số TT (bản 0.2.0) sẽ hiện nhắc; bấm **Lưu cài đặt tháng** để chuyển về phạt theo %.
 - Tên chi nhánh, giao diện sáng/tối.
 - Tài khoản quản lý: thêm, khóa/mở, đổi PIN.
 
